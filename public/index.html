@@ -1,0 +1,23 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>TrustVault</title>
+<style>body{font:15px system-ui;max-width:760px;margin:2rem auto;padding:0 1rem}li{margin:.4rem 0}input,select,button{font:inherit;padding:.3rem}pre{background:#eee;padding:.5rem;overflow:auto}</style>
+<h1>TrustVault</h1><div id=app></div>
+<script>
+const $=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);k.forEach(x=>e.append(x));return e};
+const api=async(m,u,b,f)=>{const r=await fetch(u,{method:m,headers:b?{'Content-Type':'application/json'}:{},body:f||(b?JSON.stringify(b):undefined)});
+ const j=r.headers.get('content-type')?.includes('json')?await r.json():{};if(!r.ok)throw Error(j.error||r.status);return j};
+const A=document.getElementById('app'),err=e=>alert(e.message);
+async function home(){let me;try{me=await api('GET','/api/me')}catch{return login()}
+ const d=await api('GET','/api/docs');A.replaceChildren($('p',{},me.email+' ('+me.role+') '),$('button',{textContent:'Log out',onclick:async()=>{await api('POST','/api/logout');home()}}),
+ $('h2',{textContent:'Upload'}),(()=>{const f=$('input',{type:'file'});return $('div',{},f,$('button',{textContent:'Upload',onclick:async()=>{if(!f.files[0])return;const fd=new FormData();fd.append('file',f.files[0]);try{await api('POST','/api/docs',null,fd);home()}catch(e){err(e)}}}))})(),
+ $('h2',{textContent:'My documents'}),$('ul',{},...d.owned.map(x=>$('li',{},x.name+' ',$('a',{href:`/api/docs/${x.id}/view`,target:'_blank',textContent:'view'}),' ',$('a',{href:`/api/docs/${x.id}/download`,textContent:'download'}),' ',
+  $('button',{textContent:'share',onclick:()=>share(x.id)}),$('button',{textContent:'revoke',onclick:()=>revoke(x.id)}),$('button',{textContent:'audit',onclick:()=>audit(x.id)}),$('button',{textContent:'delete',onclick:async()=>{if(confirm('Delete?')){await api('DELETE','/api/docs/'+x.id);home()}}})))),
+ $('h2',{textContent:'Shared with me'}),$('ul',{},...d.shared.map(x=>$('li',{},`${x.name} (from ${x.owner}, ${x.level}) `,$('a',{href:`/api/docs/${x.id}/view`,target:'_blank',textContent:'view'}),' ',x.level==='download'?$('a',{href:`/api/docs/${x.id}/download`,textContent:'download'}):'')))
+ ,$('pre',{id:'out'}))}
+async function share(id){const email=prompt('Share with (email):');if(!email)return;const level=prompt('Level: view or download','view');try{await api('POST',`/api/docs/${id}/share`,{email,level});alert('Shared')}catch(e){err(e)}}
+async function revoke(id){const g=await api('GET',`/api/docs/${id}/grants`);const email=prompt('Revoke which user?\n'+g.map(x=>x.email+' ('+x.level+')').join('\n'));if(!email)return;try{await api('POST',`/api/docs/${id}/revoke`,{email});alert('Revoked')}catch(e){err(e)}}
+async function audit(id){const r=await api('GET',`/api/docs/${id}/audit`);document.getElementById('out').textContent=r.map(x=>`${x.ts}  ${x.actor_email||'-'}  ${x.action}  ${x.detail||''}`).join('\n')}
+function login(){const e=$('input',{placeholder:'email'}),p=$('input',{type:'password',placeholder:'password (8+)'});
+ const go=u=>async()=>{try{await api('POST',u,{email:e.value,password:p.value});home()}catch(x){err(x)}};
+ A.replaceChildren(e,p,$('button',{textContent:'Log in',onclick:go('/api/login')}),$('button',{textContent:'Sign up',onclick:go('/api/signup')}))}
+home();
+</script>
